@@ -1,0 +1,23 @@
+{
+  "certificado_id": "CERT-NIST-4EC869606903",
+  "estandar_aplicado": "NIST SP 800-88 Rev. 1 (Clear & Multi-Pass Overwrite Purge)",
+  "derecho_arco_ejercido": "Cancelacion / Supresion de Datos Personales",
+  "token_sanitizado": "tok_acad_380c7e656709912eecb61b3b9a923ef0",
+  "solicitado_por": "admin_ce_790165 (control_escolar)",
+  "motivo": "Ejercicio de derecho ARCO de Cancelacion por titular",
+  "pasadas_sobrescritura": [
+    "Pasada 1: Patron Ceros (0x00)",
+    "Pasada 2: Patron Unos (0xFF)",
+    "Pasada 3: Bytes Pseudoaleatorios CSPRNG + DELETE + Limpieza Buffer RAM"
+  ],
+  "repositorios_sanitizados": [
+    "vault_db.boveda_identidades",
+    "academic_db.expedientes_academicos"
+  ],
+  "fecha_hora_utc": "2026-11-29T04:08:44.413519+00:00",
+  "integridad_criptografica": {
+    "algoritmo_hash": "SHA-256",
+    "sha256_digest": "0544e1bdb2ed9bee24e109b46033443ceb8650e697a300f5565d9f525e5a5aed",
+    "sello_hmac_sha256": "c7570d7fb25e361ef1c82a0249df94d9525b5fdeba410677bdcbe01d4c40bbb7"
+  }
+}

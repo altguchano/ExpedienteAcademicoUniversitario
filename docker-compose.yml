@@ -1,0 +1,71 @@
+services:
+  postgres-db:
+    image: postgres:16-alpine
+    container_name: siiau-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./BD/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - zero-trust-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  opa:
+    image: openpolicyagent/opa:0.68.0
+    container_name: siiau-opa
+    ports:
+      - "8181:8181"
+    command:
+      - "run"
+      - "--server"
+      - "--addr=0.0.0.0:8181"
+      - "/policies/policy.rego"
+    volumes:
+      - ./opa/policy.rego:/policies/policy.rego:ro
+    networks:
+      - zero-trust-net
+
+  siem-collector:
+    build: ./SIEM
+    container_name: siiau-siem
+    ports:
+      - "8514:8514/udp"
+      - "8001:8001"
+    networks:
+      - zero-trust-net
+
+  academic-api:
+    build: ./API
+    container_name: siiau-api
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./evidencias:/app/evidencias:rw
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      opa:
+        condition: service_started
+      siem-collector:
+        condition: service_started
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./security/seccomp-academic.json
+    networks:
+      - zero-trust-net
+
+networks:
+  zero-trust-net:
+    driver: bridge

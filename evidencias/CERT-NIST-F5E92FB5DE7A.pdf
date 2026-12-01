@@ -1,0 +1,51 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1035 >>
+stream
+BT
+/F1 10 Tf
+45 750 Td
+15 TL
+(CERTIFICADO DE SANITIZACION DE DATOS PERSONALES) Tj
+T* (Conforme a NIST SP 800-88 Rev. 1 y Derechos ARCO \(Cancelacion\)) Tj
+T* (------------------------------------------------------------------------) Tj
+T* (ID de Certificado: CERT-NIST-F5E92FB5DE7A) Tj
+T* (Fecha y Hora \(UTC\): 2026-11-29T04:13:28.041154+00:00) Tj
+T* (Token Opaco Sanitizado: N/A) Tj
+T* (Ejecutado por: admin_ce_67a8f7 \(control_escolar\)) Tj
+T* (Motivo ARCO: Ejercicio de derecho ARCO de Cancelacion por titular) Tj
+T* (Repositorios Purgados: vault_db.boveda_identidades y academic_db.expedientes_academicos) Tj
+T* (Metodo: Escritura 3 pasadas \(0x00, 0xFF, CSPRNG\) + DELETE + Borrado RAM) Tj
+T* (------------------------------------------------------------------------) Tj
+T* (VERIFICACION CRIPTOGRAFICA DE INTEGRIDAD:) Tj
+T* (Algoritmo: SHA-256) Tj
+T* (Hash SHA-256: 9445acfc2d66f5700001606a65b9c7531693563df7fff1c45a2f8c0a2fb53e9b) Tj
+T* (Sello HMAC-SHA256: 5efb81bc76f7c9eff61d6ccc163a0b26567b3b58edac5cefec0b24796b690eea) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001328 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1398
+%%EOF
