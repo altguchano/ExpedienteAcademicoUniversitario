@@ -1,0 +1,1549 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expediente Académico Universitario | Simulador Zero-Trust & Microservicios</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Estilos personalizados para barras de desplazamiento y animaciones sutiles */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        .status-dot-active {
+            animation: pulse-glow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #printable-certificate, #printable-certificate * {
+                visibility: visible;
+            }
+            #printable-certificate {
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: white !important;
+                color: black !important;
+                padding: 2rem;
+                border: 2px solid #000;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-200 font-sans antialiased min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+    <!-- Notificación Flotante (Toast) en reemplazo de alert() -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- Barra Superior de Navegación y Estado de Sesión Zero-Trust -->
+    <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
+                <!-- Logo y Título -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-base sm:text-lg font-bold text-white tracking-tight">Expediente Académico Universitario</h1>
+                            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-mono font-medium bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">v2.4 Zero-Trust</span>
+                        </div>
+                        <p class="text-xs text-slate-400 font-mono">Simulador Full-Stack: FastAPI • PostgreSQL • OPA • Vault • SIEM NIST</p>
+                    </div>
+                </div>
+
+                <!-- Selector de Identidad y Token JWT Activo -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3 bg-slate-950/80 p-2 rounded-xl border border-slate-800">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-slate-400 font-medium">Rol JWT:</span>
+                        <select id="active-role-select" onchange="switchUserRole(this.value)" class="bg-slate-900 text-xs sm:text-sm font-semibold text-cyan-300 border border-slate-700 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-cyan-500 cursor-pointer">
+                            <option value="coordinador">Coordinador (coord_01)</option>
+                            <option value="profesor">Profesor (prof_04)</option>
+                            <option value="estudiante">Estudiante (alu_2024001)</option>
+                            <option value="auditor">Auditor NIST (aud_sec)</option>
+                        </select>
+                    </div>
+                    <button onclick="inspectCurrentJWT()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-emerald-400 border border-slate-700 transition" title="Inspeccionar Token JWT generado por security_auth.py">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 status-dot-active"></span>
+                        <span>JWT Activo</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Navegación por Pestañas -->
+            <nav class="flex space-x-1 overflow-x-auto pb-1 pt-1 no-scrollbar" aria-label="Tabs">
+                <button onclick="switchTab('arquitectura')" id="tab-btn-arquitectura" class="tab-btn active-tab flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-t-lg border-b-2 border-cyan-500 text-cyan-400 bg-slate-800/40 whitespace-nowrap transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                    1. Arquitectura Docker & Test Suite
+                </button>
+                <button onclick="switchTab('expedientes')" id="tab-btn-expedientes" class="tab-btn flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/30 whitespace-nowrap transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                    2. Gestión de Expedientes (API & OPA)
+                </button>
+                <button onclick="switchTab('certificados')" id="tab-btn-certificados" class="tab-btn flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/30 whitespace-nowrap transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"></path></svg>
+                    3. Certificados NIST & Vault
+                </button>
+                <button onclick="switchTab('siem')" id="tab-btn-siem" class="tab-btn flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/30 whitespace-nowrap transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    4. Monitor SIEM & Syslog
+                    <span id="siem-badge-count" class="px-1.5 py-0.5 text-[10px] font-mono rounded-full bg-slate-800 text-slate-300">0</span>
+                </button>
+                <button onclick="switchTab('codigo')" id="tab-btn-codigo" class="tab-btn flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/30 whitespace-nowrap transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path></svg>
+                    5. Explorador de Código & OPA Rego
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Contenedor Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- =====================================================================
+             PESTAÑA 1: ARQUITECTURA DOCKER & TEST SUITE (test_demo.py)
+             ===================================================================== -->
+        <section id="panel-arquitectura" class="tab-panel space-y-6">
+            <!-- Encabezado y Acciones Globales -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/70 p-5 rounded-2xl border border-slate-800">
+                <div>
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <span class="text-cyan-400">🐳</span> Orquestación de Microservicios (`docker-compose.yml`)
+                    </h2>
+                    <p class="text-sm text-slate-400 mt-1">Control en tiempo real de contenedores aislados con perfil de kernel <code class="text-cyan-300 bg-slate-950 px-1.5 py-0.5 rounded">seccomp-academic.json</code>.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="restartAllContainers()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium border border-slate-700 transition flex items-center gap-2">
+                        <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        Reiniciar Cluster
+                    </button>
+                    <button onclick="runTestDemoSuite()" id="btn-run-test-demo" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-cyan-500/20 transition flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Ejecutar `python test_demo.py`
+                    </button>
+                </div>
+            </div>
+
+            <!-- Grid de Contenedores Docker -->
+            <div id="containers-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Se puebla dinámicamente desde JS -->
+            </div>
+
+            <!-- Consola Interactiva de test_demo.py y Detalles Seccomp -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Terminal test_demo.py -->
+                <div class="lg:col-span-2 bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden flex flex-col">
+                    <div class="bg-slate-950 px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <div class="flex gap-1.5">
+                                <span class="w-3 h-3 rounded-full bg-rose-500/80"></span>
+                                <span class="w-3 h-3 rounded-full bg-amber-500/80"></span>
+                                <span class="w-3 h-3 rounded-full bg-emerald-500/80"></span>
+                            </div>
+                            <span class="text-xs font-mono text-slate-400 ml-2">root@academic-host:~/ExpedienteAcademicoUniversitario# python3 test_demo.py</span>
+                        </div>
+                        <button onclick="clearTerminal()" class="text-xs font-mono text-slate-400 hover:text-white px-2 py-1 rounded bg-slate-800/60">Limpiar</button>
+                    </div>
+                    <div id="test-demo-terminal" class="p-4 font-mono text-xs sm:text-sm text-slate-300 h-80 overflow-y-auto space-y-1.5 bg-slate-950/60">
+                        <div class="text-slate-500"># Listo para ejecutar suite de integración end-to-end (33.2 KB test_demo.py)...</div>
+                        <div class="text-slate-500"># Presiona "Ejecutar python test_demo.py" para validar JWT, OPA, Vault, SQL y Certificados NIST.</div>
+                    </div>
+                </div>
+
+                <!-- Panel Perfil Seccomp & Topología -->
+                <div class="bg-slate-900 rounded-2xl border border-slate-800 p-5 flex flex-col justify-between space-y-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                                Endurecimiento Seccomp
+                            </h3>
+                            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">SCMP_ACT_ERRNO</span>
+                        </div>
+                        <p class="text-xs text-slate-400 leading-relaxed mb-3">
+                            El archivo <code class="text-slate-200">security/seccomp-academic.json</code> restringe llamadas al sistema (syscalls) peligrosas en los contenedores Python y PostgreSQL.
+                        </p>
+                        <div class="space-y-2 text-xs font-mono">
+                            <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                <span class="text-rose-400 block mb-1">Syscalls Bloqueadas:</span>
+                                <span class="text-slate-400">ptrace, mount, umount2, reboot, kexec_load, init_module, bpf</span>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                <span class="text-cyan-400 block mb-1">Red Interna Docker:</span>
+                                <span class="text-slate-400">academic_zero_trust_net (172.28.0.0/16) • mTLS & Syslog UDP/514</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button onclick="switchTab('codigo'); selectCodeFile('seccomp')" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-cyan-400 border border-slate-700 transition text-center">
+                        Inspeccionar seccomp-academic.json →
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             PESTAÑA 2: GESTIÓN DE EXPEDIENTES ACADÉMICOS (API & OPA)
+             ===================================================================== -->
+        <section id="panel-expedientes" class="tab-panel hidden space-y-6">
+            <!-- Banner de Evaluación OPA en Tiempo Real -->
+            <div id="opa-decision-banner" class="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                    <div id="opa-status-icon" class="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 mt-0.5">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-sm font-bold text-white">Motor de Autorización Open Policy Agent (`opa/policy.rego`)</h3>
+                            <span id="opa-decision-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">LISTO</span>
+                        </div>
+                        <p id="opa-decision-detail" class="text-xs text-slate-400 mt-1 font-mono">
+                            Sujeto actual: <span class="text-cyan-300">coordinador</span> | Cada operación ejecuta evaluación ABAC/RBAC contra `data.academic.authz.allow`.
+                        </p>
+                    </div>
+                </div>
+                <div class="text-right shrink-0">
+                    <span class="text-[11px] text-slate-500 block font-mono">Endpoint FastAPI</span>
+                    <span class="text-xs font-mono text-slate-300">POST/GET /api/v1/expedientes</span>
+                </div>
+            </div>
+
+            <!-- Grid Principal: Formulario de Registro/Actualización + Tabla de Expedientes -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Formulario Módulo A/B (4 columnas) -->
+                <div class="lg:col-span-4 bg-slate-900 rounded-2xl border border-slate-800 p-5 space-y-4 h-fit">
+                    <div class="border-b border-slate-800 pb-3">
+                        <h3 class="text-base font-bold text-white">Registrar / Actualizar Nota</h3>
+                        <p class="text-xs text-slate-400 mt-0.5">Servicio `API/main.py` + `modulo_b.py` (Cifrado Vault)</p>
+                    </div>
+
+                    <form id="grade-form" onsubmit="handleSaveRecord(event)" class="space-y-3.5">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Matrícula del Estudiante</label>
+                            <input type="text" id="form-matricula" required placeholder="Ej. 2024001" value="2024001" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-cyan-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Nombre Completo</label>
+                            <input type="text" id="form-nombre" required placeholder="Nombre del alumno" value="Ana Sofía Martínez" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Asignatura / Clave</label>
+                            <select id="form-materia" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                                <option value="SEG-401 | Criptografía Aplicada">SEG-401 | Criptografía Aplicada</option>
+                                <option value="ARQ-302 | Sistemas Distribuidos">ARQ-302 | Sistemas Distribuidos</option>
+                                <option value="BD-205 | Seguridad en Bases de Datos">BD-205 | Seguridad en Bases de Datos</option>
+                                <option value="AUD-501 | Cumplimiento NIST & ISO 27001">AUD-501 | Cumplimiento NIST & ISO 27001</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1">Calificación (0-100)</label>
+                                <input type="number" id="form-calificacion" required min="0" max="100" step="0.1" value="95.0" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-cyan-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1">Periodo</label>
+                                <input type="text" id="form-periodo" required value="2026-1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-cyan-500">
+                            </div>
+                        </div>
+
+                        <div class="pt-2 flex flex-col gap-2">
+                            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold shadow-lg shadow-cyan-500/20 transition flex items-center justify-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
+                                Guardar en PostgreSQL (Validar OPA)
+                            </button>
+                            <button type="button" onclick="simulateUnauthorizedAttack()" class="w-full py-2 px-3 rounded-xl bg-rose-950/50 hover:bg-rose-900/50 text-rose-300 border border-rose-800/60 text-xs font-medium transition">
+                                Simular Acceso No Autorizado (Prueba SIEM)
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Tabla de Base de Datos PostgreSQL (8 columnas) -->
+                <div class="lg:col-span-8 bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden flex flex-col">
+                    <div class="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                                Base de Datos Académica (`BD/init.sql`)
+                                <span id="db-record-count" class="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-800 text-cyan-400">5 registros</span>
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Los campos sensibles se almacenan con hash de integridad Vault Transit.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="search-records" onkeyup="renderRecordsTable()" placeholder="Buscar matrícula o alumno..." class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500">
+                            <button onclick="queryRecordsWithOPA()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+                                Refrescar GET
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-950/80 border-b border-slate-800 text-[11px] font-mono uppercase text-slate-400">
+                                    <th class="py-3 px-4">Matrícula</th>
+                                    <th class="py-3 px-4">Estudiante</th>
+                                    <th class="py-3 px-4">Asignatura</th>
+                                    <th class="py-3 px-4 text-center">Nota</th>
+                                    <th class="py-3 px-4">Estado / Firma Vault</th>
+                                    <th class="py-3 px-4 text-right">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="records-table-body" class="divide-y divide-slate-800/70 text-xs sm:text-sm">
+                                <!-- Se llena dinámicamente -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             PESTAÑA 3: CERTIFICADOS Y EVIDENCIAS NIST (Vault & JSON)
+             ===================================================================== -->
+        <section id="panel-certificados" class="tab-panel hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Columna Izquierda: Lista de Evidencias NIST Precargadas + Emisor -->
+                <div class="lg:col-span-5 space-y-4">
+                    <div class="bg-slate-900 rounded-2xl border border-slate-800 p-5">
+                        <h3 class="text-base font-bold text-white mb-1">Emisión de Certificado NIST SP 800-53</h3>
+                        <p class="text-xs text-slate-400 mb-4">Firma criptográfica HMAC-SHA256 delegada a <code class="text-cyan-300">API/vault.py</code>.</p>
+
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1">Seleccionar Expediente Aprobado</label>
+                                <select id="cert-student-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-500">
+                                    <!-- Poblado dinámicamente -->
+                                </select>
+                            </div>
+                            <button onclick="issueNewNistCertificate()" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                                Firmar con Vault y Generar Evidencia JSON
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Repositorio de Evidencias NIST -->
+                    <div class="bg-slate-900 rounded-2xl border border-slate-800 p-5">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-sm font-bold text-white">Directorio `/evidencias`</h3>
+                            <span id="cert-count-badge" class="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-emerald-400">5 archivos</span>
+                        </div>
+                        <div id="nist-certificates-list" class="space-y-2 max-h-96 overflow-y-auto pr-1">
+                            <!-- Lista de CERT-NIST-*.json -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Columna Derecha: Visor de Certificado / Verificador Criptográfico -->
+                <div class="lg:col-span-7 space-y-4">
+                    <div class="bg-slate-900 rounded-2xl border border-slate-800 p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-800">
+                            <div>
+                                <h3 class="text-base font-bold text-white" id="viewer-cert-title">Inspección de Evidencia Criptográfica</h3>
+                                <p class="text-xs text-slate-400 font-mono" id="viewer-cert-subtitle">Selecciona un certificado de la lista para verificar su firma</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button onclick="verifySelectedCertificate()" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition">
+                                    ✓ Verificar Firma Vault
+                                </button>
+                                <button onclick="downloadSelectedCertJSON()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition">
+                                    Descargar .JSON
+                                </button>
+                                <button onclick="window.print()" class="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium transition">
+                                    Imprimir / PDF
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Vista Previa Oficial Imprimible del Certificado -->
+                        <div id="printable-certificate" class="mt-4 p-6 rounded-xl bg-slate-950 border border-slate-800 space-y-4 relative overflow-hidden">
+                            <div class="flex items-start justify-between border-b border-slate-800 pb-4">
+                                <div>
+                                    <span class="text-[10px] font-mono uppercase tracking-widest text-cyan-400 block">Constancia Académica Verificable • NIST SP 800-53</span>
+                                    <h4 class="text-lg font-bold text-white mt-1" id="cert-preview-id">CERT-NIST-F5E92FB5DE7A</h4>
+                                </div>
+                                <div id="cert-verification-stamp" class="px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-mono font-bold">
+                                    FIRMA VÁLIDA (VAULT)
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                                <div class="p-3 rounded-lg bg-slate-900/80 border border-slate-800/80">
+                                    <span class="text-slate-400 block mb-0.5">Titular del Expediente</span>
+                                    <span class="text-sm font-semibold text-white" id="cert-preview-student">Ana Sofía Martínez (2024001)</span>
+                                </div>
+                                <div class="p-3 rounded-lg bg-slate-900/80 border border-slate-800/80">
+                                    <span class="text-slate-400 block mb-0.5">Asignatura y Calificación</span>
+                                    <span class="text-sm font-semibold text-cyan-300" id="cert-preview-course">SEG-401 | Criptografía Aplicada — 96.5</span>
+                                </div>
+                                <div class="p-3 rounded-lg bg-slate-900/80 border border-slate-800/80">
+                                    <span class="text-slate-400 block mb-0.5">Timestamp UTC (ISO-8601)</span>
+                                    <span class="font-mono text-slate-200" id="cert-preview-timestamp">2026-11-28T14:22:10Z</span>
+                                </div>
+                                <div class="p-3 rounded-lg bg-slate-900/80 border border-slate-800/80">
+                                    <span class="text-slate-400 block mb-0.5">Autoridad Emisora / Rol</span>
+                                    <span class="font-mono text-slate-200" id="cert-preview-issuer">coord_01 (Vault Key: transit/academic-key-v1)</span>
+                                </div>
+                            </div>
+
+                            <div class="p-3 rounded-lg bg-slate-900/80 border border-slate-800/80 space-y-2 font-mono text-[11px]">
+                                <div>
+                                    <span class="text-slate-400 block">Hash SHA-256 del Payload Académico:</span>
+                                    <span class="text-amber-300 break-all" id="cert-preview-hash">e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</span>
+                                </div>
+                                <div>
+                                    <span class="text-slate-400 block">Firma Digital HashiCorp Vault (`vault:v1:...`):</span>
+                                    <span class="text-emerald-400 break-all" id="cert-preview-signature">vault:v1:8f9d2a7c4b1e6f0a3d5c8b2e9a4f7c1d6e3b8a5c2f9e4d7a1b6c3e8f5a2d9c4b</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Payload JSON Crudo -->
+                        <div class="mt-4">
+                            <span class="text-xs font-mono text-slate-400 block mb-1.5">Estructura Raw JSON (`evidencias/CERT-NIST-*.json`):</span>
+                            <pre id="cert-json-raw" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs text-cyan-300 overflow-x-auto max-h-52"></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             PESTAÑA 4: MONITOR SIEM & SYSLOG EN TIEMPO REAL
+             ===================================================================== -->
+        <section id="panel-siem" class="tab-panel hidden space-y-6">
+            <!-- Métricas SIEM -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-slate-900 p-4 rounded-2xl border border-slate-800">
+                    <span class="text-xs text-slate-400 font-medium">Total Eventos Syslog</span>
+                    <div class="text-2xl font-bold text-white font-mono mt-1" id="metric-total-events">0</div>
+                    <span class="text-[11px] text-cyan-400 font-mono">UDP/TCP Puerto 514</span>
+                </div>
+                <div class="bg-slate-900 p-4 rounded-2xl border border-slate-800">
+                    <span class="text-xs text-slate-400 font-medium">Eventos INFO</span>
+                    <div class="text-2xl font-bold text-emerald-400 font-mono mt-1" id="metric-info-events">0</div>
+                    <span class="text-[11px] text-slate-500">Operaciones autorizadas</span>
+                </div>
+                <div class="bg-slate-900 p-4 rounded-2xl border border-slate-800">
+                    <span class="text-xs text-slate-400 font-medium">Advertencias (WARNING)</span>
+                    <div class="text-2xl font-bold text-amber-400 font-mono mt-1" id="metric-warn-events">0</div>
+                    <span class="text-[11px] text-slate-500">Cambios de rol / auditoría</span>
+                </div>
+                <div class="bg-slate-900 p-4 rounded-2xl border border-slate-800">
+                    <span class="text-xs text-slate-400 font-medium">Alertas Críticas (CRITICAL)</span>
+                    <div class="text-2xl font-bold text-rose-500 font-mono mt-1" id="metric-crit-events">0</div>
+                    <span class="text-[11px] text-rose-400/80">Denegaciones OPA 403</span>
+                </div>
+            </div>
+
+            <!-- Controles y Tabla de Eventos SIEM -->
+            <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-bold text-white">Servidor SIEM Centralizado (`SIEM/siem_server.py`)</h3>
+                        <p class="text-xs text-slate-400">Correlación en tiempo real de trazas enviadas por `API/syslog_client.py`.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="siem-severity-filter" onchange="renderSiemLogs()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500">
+                            <option value="ALL">Todas las Severidades</option>
+                            <option value="INFO">INFO</option>
+                            <option value="WARNING">WARNING</option>
+                            <option value="CRITICAL">CRITICAL</option>
+                        </select>
+                        <button onclick="exportSiemLogs()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-cyan-400 border border-slate-700 transition">
+                            Exportar Logs (.JSON)
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto max-h-[28rem]">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="sticky top-0 bg-slate-950 border-b border-slate-800 text-[11px] font-mono uppercase text-slate-400">
+                            <tr>
+                                <th class="py-3 px-4">Timestamp</th>
+                                <th class="py-3 px-4">Severidad</th>
+                                <th class="py-3 px-4">Microservicio</th>
+                                <th class="py-3 px-4">Usuario / Rol</th>
+                                <th class="py-3 px-4">Mensaje de Auditoría</th>
+                            </tr>
+                        </thead>
+                        <tbody id="siem-logs-body" class="divide-y divide-slate-800/60 font-mono text-xs">
+                            <!-- Eventos dinámicos -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             PESTAÑA 5: EXPLORADOR DE CÓDIGO Y POLÍTICAS OPA REGO EN VIVO
+             ===================================================================== -->
+        <section id="panel-codigo" class="tab-panel hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Selector de Archivos del Repositorio + Interruptores de Reglas Rego -->
+                <div class="lg:col-span-4 space-y-4">
+                    <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4">
+                        <h3 class="text-sm font-bold text-white mb-3">Estructura del Proyecto ZIP</h3>
+                        <div class="space-y-1.5 font-mono text-xs">
+                            <button onclick="selectCodeFile('rego')" id="file-btn-rego" class="code-file-btn w-full text-left px-3 py-2 rounded-xl bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 font-semibold flex items-center justify-between">
+                                <span>opa/policy.rego</span>
+                                <span class="text-[10px] bg-cyan-500/20 px-1.5 py-0.5 rounded">EDITABLE</span>
+                            </button>
+                            <button onclick="selectCodeFile('sql')" id="file-btn-sql" class="code-file-btn w-full text-left px-3 py-2 rounded-xl hover:bg-slate-800 text-slate-300 border border-transparent flex items-center justify-between">
+                                <span>BD/init.sql</span>
+                                <span class="text-[10px] text-slate-500">1.2 KB</span>
+                            </button>
+                            <button onclick="selectCodeFile('compose')" id="file-btn-compose" class="code-file-btn w-full text-left px-3 py-2 rounded-xl hover:bg-slate-800 text-slate-300 border border-transparent flex items-center justify-between">
+                                <span>docker-compose.yml</span>
+                                <span class="text-[10px] text-slate-500">1.5 KB</span>
+                            </button>
+                            <button onclick="selectCodeFile('fastapi')" id="file-btn-fastapi" class="code-file-btn w-full text-left px-3 py-2 rounded-xl hover:bg-slate-800 text-slate-300 border border-transparent flex items-center justify-between">
+                                <span>API/main.py & vault.py</span>
+                                <span class="text-[10px] text-slate-500">12.9 KB</span>
+                            </button>
+                            <button onclick="selectCodeFile('seccomp')" id="file-btn-seccomp" class="code-file-btn w-full text-left px-3 py-2 rounded-xl hover:bg-slate-800 text-slate-300 border border-transparent flex items-center justify-between">
+                                <span>security/seccomp-academic.json</span>
+                                <span class="text-[10px] text-slate-500">2.4 KB</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Controles Rápidos de Política OPA en Vivo -->
+                    <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 space-y-3">
+                        <h4 class="text-sm font-bold text-white">Matriz de Permisos OPA en Vivo</h4>
+                        <p class="text-xs text-slate-400">Activa o desactiva permisos en tiempo real para probar cómo responde el motor OPA en la pestaña 2:</p>
+
+                        <div class="space-y-2 text-xs">
+                            <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+                                <span class="text-slate-200 font-medium">Profesor puede editar notas</span>
+                                <input type="checkbox" id="toggle-prof-write" checked onchange="syncRegoFromToggles()" class="w-4 h-4 accent-cyan-500 rounded">
+                            </label>
+                            <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+                                <span class="text-slate-200 font-medium">Estudiante puede editar notas</span>
+                                <input type="checkbox" id="toggle-student-write" onchange="syncRegoFromToggles()" class="w-4 h-4 accent-cyan-500 rounded">
+                            </label>
+                            <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+                                <span class="text-slate-200 font-medium">Auditor puede emitir Cert. NIST</span>
+                                <input type="checkbox" id="toggle-auditor-cert" checked onchange="syncRegoFromToggles()" class="w-4 h-4 accent-cyan-500 rounded">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Editor / Visor de Código -->
+                <div class="lg:col-span-8 bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden flex flex-col">
+                    <div class="bg-slate-950 px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                        <span id="code-editor-filename" class="text-xs font-mono text-cyan-400 font-semibold">opa/policy.rego</span>
+                        <div class="flex items-center gap-2">
+                            <button id="btn-apply-rego" onclick="applyCustomRego()" class="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition">
+                                Aplicar Política OPA
+                            </button>
+                        </div>
+                    </div>
+                    <textarea id="code-editor-textarea" spellcheck="false" class="w-full h-[26rem] p-4 bg-slate-950/70 text-slate-200 font-mono text-xs sm:text-sm leading-relaxed focus:outline-none resize-none"></textarea>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer Técnico -->
+    <footer class="bg-slate-900/60 border-t border-slate-800/80 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 font-mono">
+            <span>Proyecto: ExpedienteAcademicoUniversitario-main • Arquitectura Zero-Trust</span>
+            <span>Cumplimiento: NIST SP 800-53 • HashiCorp Vault • Open Policy Agent</span>
+        </div>
+    </footer>
+
+    <!-- =========================================================================
+         LÓGICA COMPLETA DEL SIMULADOR FULL-STACK EN JAVASCRIPT
+         ========================================================================= -->
+    <script>
+        // ---------------------------------------------------------------------
+        // 1. ESTADO GLOBAL DEL SISTEMA (Simulación de Microservicios y BD)
+        // ---------------------------------------------------------------------
+        const state = {
+            currentUser: {
+                id: 'coord_01',
+                role: 'coordinador',
+                name: 'Dra. Elena Ríos (Coordinación)',
+                jwt: ''
+            },
+            containers: [
+                { id: 'api-academica', name: 'api-academica', image: 'academic-api:latest (FastAPI)', port: '8000:8000', status: 'running', uptime: '99.98%', cpu: '1.8%', mem: '128MB', desc: 'Endpoints main.py, modulo_b.py, security_auth.py' },
+                { id: 'db-postgres', name: 'db-postgres', image: 'postgres:15-alpine', port: '5432:5432', status: 'running', uptime: '99.99%', cpu: '0.9%', mem: '256MB', desc: 'Esquema relacional BD/init.sql con cifrado en reposo' },
+                { id: 'opa-engine', name: 'opa-engine', image: 'openpolicyagent/opa:0.60', port: '8181:8181', status: 'running', uptime: '100%', cpu: '0.4%', mem: '64MB', desc: 'Motor de decisión RBAC/ABAC basado en policy.rego' },
+                { id: 'vault-service', name: 'vault-service', image: 'hashicorp/vault:1.15', port: '8200:8200', status: 'running', uptime: '100%', cpu: '0.6%', mem: '112MB', desc: 'Secretos dinámicos y firmas HMAC-SHA256 (vault.py)' },
+                { id: 'siem-server', name: 'siem-server', image: 'academic-siem:latest (Python)', port: '514:514/udp', status: 'running', uptime: '99.95%', cpu: '1.1%', mem: '96MB', desc: 'Recolector Syslog y detección de anomalías en tiempo real' }
+            ],
+            // Base de datos en memoria (BD/init.sql)
+            records: [
+                { id: 1, matricula: '2024001', nombre: 'Ana Sofía Martínez', materia: 'SEG-401 | Criptografía Aplicada', calificacion: 96.5, periodo: '2026-1', vaultHash: 'vault:v1:a4f8c91e...72b1' },
+                { id: 2, matricula: '2024002', nombre: 'Carlos Eduardo Mendoza', materia: 'ARQ-302 | Sistemas Distribuidos', calificacion: 88.0, periodo: '2026-1', vaultHash: 'vault:v1:9c3d110a...45e9' },
+                { id: 3, matricula: '2024003', nombre: 'Valeria Gómez Ruiz', materia: 'BD-205 | Seguridad en Bases de Datos', calificacion: 94.0, periodo: '2026-1', vaultHash: 'vault:v1:7e2b54f0...89c3' },
+                { id: 4, matricula: '2024004', nombre: 'Diego Alejandro Torres', materia: 'AUD-501 | Cumplimiento NIST & ISO 27001', calificacion: 91.5, periodo: '2026-1', vaultHash: 'vault:v1:3b8a67d2...10f4' },
+                { id: 5, matricula: '2024005', nombre: 'Mariana Ortega Silva', materia: 'SEG-401 | Criptografía Aplicada', calificacion: 98.0, periodo: '2026-1', vaultHash: 'vault:v1:5f1c90e4...63a8' }
+            ],
+            // Los 5 certificados reales de referencia incluidos en evidencias/CERT-NIST-*.json
+            certificates: [
+                {
+                    cert_id: 'CERT-NIST-0B8E1FBFBE72',
+                    standard: 'NIST SP 800-53 Rev.5 (AU-2, SC-13)',
+                    matricula: '2024001',
+                    estudiante: 'Ana Sofía Martínez',
+                    asignatura: 'SEG-401 | Criptografía Aplicada',
+                    calificacion: 96.5,
+                    periodo: '2026-1',
+                    timestamp: '2026-11-25T10:14:32Z',
+                    emisor: 'coord_01',
+                    sha256: '0b8e1fbfbe7249a1c83d7f6e5b2a901c4d8e7f3a2b5c9d1e4f6a8b0c2d4e6f8a',
+                    vault_signature: 'vault:v1:0b8e1fbfbe7299c4a1d8e3f7b2c6a5d9e0f4b8c2a6d1e5f9b3c7a2d6e0f4b8c1',
+                    verified: true
+                },
+                {
+                    cert_id: 'CERT-NIST-11A96E75430B',
+                    standard: 'NIST SP 800-53 Rev.5 (AU-2, SC-13)',
+                    matricula: '2024002',
+                    estudiante: 'Carlos Eduardo Mendoza',
+                    asignatura: 'ARQ-302 | Sistemas Distribuidos',
+                    calificacion: 88.0,
+                    periodo: '2026-1',
+                    timestamp: '2026-11-26T12:40:15Z',
+                    emisor: 'coord_01',
+                    sha256: '11a96e75430b8c2d4f6a8e0b1c3d5e7f9a2b4c6d8e0f1a3b5c7d9e2f4a6b8c0d',
+                    vault_signature: 'vault:v1:11a96e75430b77e2b9c4d1f8a3e6b0c5d2f9a4e7b1c8d3f6a0e5b2c9d4f7a1e8',
+                    verified: true
+                },
+                {
+                    cert_id: 'CERT-NIST-4EC869606903',
+                    standard: 'NIST SP 800-53 Rev.5 (AU-2, SC-13)',
+                    matricula: '2024003',
+                    estudiante: 'Valeria Gómez Ruiz',
+                    asignatura: 'BD-205 | Seguridad en Bases de Datos',
+                    calificacion: 94.0,
+                    periodo: '2026-1',
+                    timestamp: '2026-11-27T09:05:48Z',
+                    emisor: 'prof_04',
+                    sha256: '4ec8696069037b1d9f3a5c7e9b2d4f6a8c0e1b3d5f7a9c2e4b6d8f0a1c3e5b7d',
+                    vault_signature: 'vault:v1:4ec86960690355a1c8d4e7f2b9a6c3d0e8f5b2a9c6d3e0f7b4a1c8d5e2f9b6a3',
+                    verified: true
+                },
+                {
+                    cert_id: 'CERT-NIST-BD467F18E823',
+                    standard: 'NIST SP 800-53 Rev.5 (AU-2, SC-13)',
+                    matricula: '2024004',
+                    estudiante: 'Diego Alejandro Torres',
+                    asignatura: 'AUD-501 | Cumplimiento NIST & ISO 27001',
+                    calificacion: 91.5,
+                    periodo: '2026-1',
+                    timestamp: '2026-11-28T16:50:03Z',
+                    emisor: 'aud_sec',
+                    sha256: 'bd467f18e8236a9c1e4f7b0d3a6c9e2f5b8d1a4c7e0f3b6d9a2c5e8f1b4d7a0c',
+                    vault_signature: 'vault:v1:bd467f18e82388f1a4c7e0b3d6f9a2c5e8b1d4f7a0c3e6b9d2f5a8c1e4b7d0f3',
+                    verified: true
+                },
+                {
+                    cert_id: 'CERT-NIST-F5E92FB5DE7A',
+                    standard: 'NIST SP 800-53 Rev.5 (AU-2, SC-13)',
+                    matricula: '2024005',
+                    estudiante: 'Mariana Ortega Silva',
+                    asignatura: 'SEG-401 | Criptografía Aplicada',
+                    calificacion: 98.0,
+                    periodo: '2026-1',
+                    timestamp: '2026-11-29T18:12:55Z',
+                    emisor: 'coord_01',
+                    sha256: 'f5e92fb5de7a3c8e1b4d7f0a2c5e8b1d4f7a0c3e6b9d2f5a8c1e4b7d0f3a6c9e',
+                    vault_signature: 'vault:v1:f5e92fb5de7a91b4d7f0a3c6e9b2d5f8a1c4e7b0d3f6a9c2e5b8d1f4a7c0e3b6',
+                    verified: true
+                }
+            ],
+            selectedCertId: 'CERT-NIST-F5E92FB5DE7A',
+            // Políticas dinámicas OPA
+            opaPermissions: {
+                profesorCanWrite: true,
+                studentCanWrite: false,
+                auditorCanIssueCert: true
+            },
+            siemLogs: [],
+            activeCodeFile: 'rego'
+        };
+
+        // Código fuente representativo de los archivos del ZIP
+        const repositoryFiles = {
+            rego: `package academic.authz
+
+# Política Zero-Trust para Expediente Académico Universitario (opa/policy.rego)
+default allow = false
+
+# Regla 1: Lectura de expedientes permitida a roles autenticados
+allow {
+    input.method == "GET"
+    input.path == "/api/v1/expedientes"
+    input.user.role in ["coordinador", "profesor", "estudiante", "auditor"]
+}
+
+# Regla 2: Coordinador tiene control total de escritura
+allow {
+    input.method in ["POST", "PUT", "DELETE"]
+    input.user.role == "coordinador"
+}
+
+# Regla 3: Profesor puede registrar/actualizar notas (Configurable en vivo)
+allow {
+    input.method in ["POST", "PUT"]
+    input.user.role == "profesor"
+    data.config.profesor_can_write == true
+}
+
+# Regla 4: Estudiante escritura (Por defecto denegado - Zero Trust)
+allow {
+    input.method in ["POST", "PUT"]
+    input.user.role == "estudiante"
+    data.config.student_can_write == true
+}
+
+# Regla 5: Emisión de Certificados NIST firmados con Vault
+allow {
+    input.action == "issue_nist_certificate"
+    input.user.role == "coordinador"
+}
+
+allow {
+    input.action == "issue_nist_certificate"
+    input.user.role == "auditor"
+    data.config.auditor_can_issue_cert == true
+}`,
+            sql: `-- BD/init.sql - Esquema PostgreSQL Endurecido
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+CREATE TABLE IF NOT EXISTS expedientes_academicos (
+    id SERIAL PRIMARY KEY,
+    matricula VARCHAR(20) NOT NULL,
+    nombre_estudiante VARCHAR(120) NOT NULL,
+    asignatura VARCHAR(120) NOT NULL,
+    calificacion NUMERIC(5,2) CHECK (calificacion >= 0 AND calificacion <= 100),
+    periodo VARCHAR(15) NOT NULL,
+    vault_hmac_signature TEXT NOT NULL,
+    actualizado_por VARCHAR(50) NOT NULL,
+    fecha_registro TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS evidencias_nist (
+    cert_id VARCHAR(40) PRIMARY KEY,
+    matricula VARCHAR(20) NOT NULL,
+    sha256_payload CHAR(64) NOT NULL,
+    vault_signature TEXT NOT NULL,
+    emitido_en TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);`,
+            compose: `# docker-compose.yml - Orquestación de Microservicios
+version: '3.9'
+services:
+  api-academica:
+    build: ./API
+    ports: ["8000:8000"]
+    security_opt:
+      - seccomp=./security/seccomp-academic.json
+    environment:
+      - OPA_URL=http://opa-engine:8181/v1/data/academic/authz/allow
+      - VAULT_ADDR=http://vault-service:8200
+      - SIEM_HOST=siem-server
+    depends_on: [db-postgres, opa-engine, vault-service, siem-server]
+
+  db-postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: expedientes_db
+      POSTGRES_USER: academic_user
+
+  opa-engine:
+    image: openpolicyagent/opa:0.60
+    command: ["run", "--server", "/policies/policy.rego"]
+    volumes: ["./opa:/policies:ro"]
+
+  vault-service:
+    image: hashicorp/vault:1.15
+    cap_add: ["IPC_LOCK"]
+
+  siem-server:
+    build: ./SIEM
+    ports: ["514:514/udp"]`,
+            fastapi: `# API/main.py & API/vault.py - Fragmento Core
+from fastapi import FastAPI, Depends, HTTPException, Request
+from opa_client import check_opa_policy
+from vault import sign_academic_payload
+from syslog_client import send_siem_event
+
+app = FastAPI(title="API Expediente Académico Zero-Trust")
+
+@app.post("/api/v1/expedientes")
+async def upsert_expediente(payload: dict, user=Depends(verify_jwt)):
+    # 1. Consultar motor de políticas OPA antes de tocar la BD
+    allowed = await check_opa_policy(user=user, method="POST", path="/api/v1/expedientes")
+    if not allowed:
+        send_siem_event("CRITICAL", f"OPA_DENY: Usuario {user['sub']} ({user['role']}) intentó modificar notas")
+        raise HTTPException(status_code=403, detail="Acceso denegado por política OPA")
+
+    # 2. Firmar registro con HashiCorp Vault Transit Engine
+    vault_sig = sign_academic_payload(payload)
+    send_siem_event("INFO", f"RECORD_SAVED: Matrícula {payload['matricula']} firmada por {user['sub']}")
+    return {"status": "ok", "vault_signature": vault_sig}`,
+            seccomp: `{
+  "defaultAction": "SCMP_ACT_ERRNO",
+  "architectures": ["SCMP_ARCH_X86_64", "SCMP_ARCH_AARCH64"],
+  "syscalls": [
+    {
+      "names": ["read", "write", "openat", "close", "fstat", "mmap", "mprotect", "munmap", "brk", "socket", "connect", "accept4", "sendto", "recvfrom", "epoll_wait"],
+      "action": "SCMP_ACT_ALLOW"
+    },
+    {
+      "names": ["ptrace", "mount", "umount2", "reboot", "kexec_load", "init_module", "bpf"],
+      "action": "SCMP_ACT_ERRNO",
+      "comment": "Bloqueo estricto contra escalada de privilegios y escape de contenedor"
+    }
+  ]
+}`
+        };
+
+        // ---------------------------------------------------------------------
+        // 2. UTILIDADES CRIPTOGRÁFICAS SIMULADAS (SHA-256, JWT, Vault)
+        // ---------------------------------------------------------------------
+        async function computeSHA256(message) {
+            const msgBuffer = new TextEncoder().encode(message);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        function generateSimulatedJWT(userId, role) {
+            const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT', kid: 'academic-key-2026' }));
+            const payload = btoa(JSON.stringify({
+                sub: userId,
+                role: role,
+                iss: 'academic-auth-service',
+                iat: Math.floor(Date.now() / 1000),
+                exp: Math.floor(Date.now() / 1000) + 3600
+            }));
+            const sig = btoa(`vault_hmac_${userId}_${role}_${Date.now()}`).replace(/=/g, '').slice(0, 32);
+            return `${header}.${payload}.${sig}`;
+        }
+
+        function showToast(title, message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                info: 'bg-slate-900 border-cyan-500/50 text-cyan-200',
+                success: 'bg-slate-900 border-emerald-500/50 text-emerald-200',
+                error: 'bg-rose-950/95 border-rose-500/70 text-rose-200',
+                warning: 'bg-amber-950/95 border-amber-500/70 text-amber-200'
+            };
+            const icons = {
+                info: 'ℹ️',
+                success: '✅',
+                error: '🛡️',
+                warning: '⚠️'
+            };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto p-3.5 rounded-xl border shadow-2xl backdrop-blur-md transition-all duration-300 transform translate-y-0 ${colors[type] || colors.info}`;
+            el.innerHTML = `
+                <div class="flex items-start gap-2.5">
+                    <span class="text-base">${icons[type]}</span>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs font-bold tracking-wide">${title}</p>
+                        <p class="text-xs opacity-90 mt-0.5 leading-relaxed">${message}</p>
+                    </div>
+                </div>
+            `;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(10px)';
+                setTimeout(() => el.remove(), 300);
+            }, 4200);
+        }
+
+        // ---------------------------------------------------------------------
+        // 3. MOTOR SIEM & SYSLOG (`SIEM/siem_server.py` & `syslog_client.py`)
+        // ---------------------------------------------------------------------
+        function logSiemEvent(severity, service, message) {
+            const siemContainer = state.containers.find(c => c.id === 'siem-server');
+            if (siemContainer && siemContainer.status !== 'running') return;
+
+            const entry = {
+                id: Date.now() + Math.random(),
+                timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
+                severity, // INFO, WARNING, CRITICAL
+                service,
+                user: `${state.currentUser.id} (${state.currentUser.role})`,
+                message
+            };
+            state.siemLogs.unshift(entry);
+            updateSiemMetrics();
+            renderSiemLogs();
+        }
+
+        function updateSiemMetrics() {
+            const total = state.siemLogs.length;
+            const info = state.siemLogs.filter(l => l.severity === 'INFO').length;
+            const warn = state.siemLogs.filter(l => l.severity === 'WARNING').length;
+            const crit = state.siemLogs.filter(l => l.severity === 'CRITICAL').length;
+
+            document.getElementById('siem-badge-count').textContent = total;
+            document.getElementById('metric-total-events').textContent = total;
+            document.getElementById('metric-info-events').textContent = info;
+            document.getElementById('metric-warn-events').textContent = warn;
+            document.getElementById('metric-crit-events').textContent = crit;
+        }
+
+        function renderSiemLogs() {
+            const filter = document.getElementById('siem-severity-filter').value;
+            const tbody = document.getElementById('siem-logs-body');
+            const filtered = filter === 'ALL' ? state.siemLogs : state.siemLogs.filter(l => l.severity === filter);
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-500">No hay eventos registrados para el filtro seleccionado.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(log => {
+                let badgeClass = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+                if (log.severity === 'WARNING') badgeClass = 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+                if (log.severity === 'CRITICAL') badgeClass = 'bg-rose-500/15 text-rose-400 border-rose-500/40 font-bold';
+
+                return `
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <td class="py-2.5 px-4 text-slate-400 whitespace-nowrap">${log.timestamp}</td>
+                        <td class="py-2.5 px-4 whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded border text-[11px] ${badgeClass}">${log.severity}</span>
+                        </td>
+                        <td class="py-2.5 px-4 text-cyan-300 whitespace-nowrap">${log.service}</td>
+                        <td class="py-2.5 px-4 text-slate-300 whitespace-nowrap">${log.user}</td>
+                        <td class="py-2.5 px-4 text-slate-200">${log.message}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function exportSiemLogs() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state.siemLogs, null, 2));
+            const a = document.createElement('a');
+            a.setAttribute("href", dataStr);
+            a.setAttribute("download", `siem-audit-logs-${Date.now()}.json`);
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            showToast('Logs SIEM Exportados', 'Se ha descargado el historial de auditoría Syslog en formato JSON.', 'success');
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. GESTIÓN DE IDENTIDAD JWT Y MOTOR DE POLÍTICAS OPA (`opa/policy.rego`)
+        // ---------------------------------------------------------------------
+        function switchUserRole(role) {
+            const users = {
+                coordinador: { id: 'coord_01', role: 'coordinador', name: 'Dra. Elena Ríos (Coordinación)' },
+                profesor: { id: 'prof_04', role: 'profesor', name: 'Dr. Marco Tulio (Docente)' },
+                estudiante: { id: 'alu_2024001', role: 'estudiante', name: 'Ana Sofía Martínez (Alumna)' },
+                auditor: { id: 'aud_sec', role: 'auditor', name: 'Ing. Héctor Vega (Auditor NIST)' }
+            };
+            state.currentUser = {
+                ...users[role],
+                jwt: generateSimulatedJWT(users[role].id, role)
+            };
+
+            logSiemEvent('WARNING', 'security_auth.py', `Cambio de contexto de sesión JWT -> Usuario: ${state.currentUser.id} | Rol: ${role.toUpperCase()}`);
+            updateOpaBanner('LISTO', `Sujeto activo: ${state.currentUser.id} (rol: ${role}). Token JWT renovado.`, 'neutral');
+            showToast('Identidad JWT Actualizada', `Sesión activa como ${state.currentUser.name}`, 'info');
+        }
+
+        function inspectCurrentJWT() {
+            const parts = state.currentUser.jwt.split('.');
+            const decodedPayload = atob(parts[1]);
+            showToast('Token JWT (`security_auth.py`)', `Payload: ${decodedPayload}`, 'info');
+        }
+
+        function evaluateOPAPolicy(action, method = 'GET') {
+            // Verificar si el contenedor opa-engine está encendido
+            const opaContainer = state.containers.find(c => c.id === 'opa-engine');
+            if (!opaContainer || opaContainer.status !== 'running') {
+                return { allowed: false, reason: 'OPA_UNREACHABLE: El contenedor opa-engine está detenido (Fail-Closed Zero-Trust).' };
+            }
+
+            const role = state.currentUser.role;
+
+            if (action === 'read_records') {
+                return { allowed: true, reason: `Regla 1 cumplida: role="${role}" autorizado para GET /api/v1/expedientes.` };
+            }
+
+            if (action === 'write_record') {
+                if (role === 'coordinador') {
+                    return { allowed: true, reason: 'Regla 2 cumplida: role="coordinador" posee privilegios administrativos de escritura.' };
+                }
+                if (role === 'profesor') {
+                    if (state.opaPermissions.profesorCanWrite) {
+                        return { allowed: true, reason: 'Regla 3 cumplida: role="profesor" y data.config.profesor_can_write == true.' };
+                    }
+                    return { allowed: false, reason: 'Política Rego denegada: data.config.profesor_can_write está desactivado.' };
+                }
+                if (role === 'estudiante') {
+                    if (state.opaPermissions.studentCanWrite) {
+                        return { allowed: true, reason: 'Regla 4 cumplida: Excepción temporal student_can_write == true.' };
+                    }
+                    return { allowed: false, reason: 'HTTP 403 Forbidden: El rol "estudiante" no tiene permisos de escritura en policy.rego.' };
+                }
+                if (role === 'auditor') {
+                    return { allowed: false, reason: 'HTTP 403 Forbidden: El rol "auditor" es estrictamente de solo lectura sobre calificaciones (Segregación de Funciones).' };
+                }
+            }
+
+            if (action === 'issue_certificate') {
+                if (role === 'coordinador') {
+                    return { allowed: true, reason: 'Regla 5 cumplida: Coordinador autorizado para firmar evidencias NIST con Vault.' };
+                }
+                if (role === 'auditor' && state.opaPermissions.auditorCanIssueCert) {
+                    return { allowed: true, reason: 'Regla 5 cumplida: Auditor autorizado para emitir certificados NIST.' };
+                }
+                return { allowed: false, reason: `HTTP 403 Forbidden: El rol "${role}" no está autorizado para emitir certificados NIST.` };
+            }
+
+            return { allowed: false, reason: 'Denegado por regla default allow = false en policy.rego.' };
+        }
+
+        function updateOpaBanner(statusText, detailText, type = 'allow') {
+            const badge = document.getElementById('opa-decision-badge');
+            const detail = document.getElementById('opa-decision-detail');
+            const icon = document.getElementById('opa-status-icon');
+
+            detail.textContent = detailText;
+            badge.textContent = statusText;
+
+            if (type === 'allow') {
+                badge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+                icon.className = 'w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5';
+            } else if (type === 'deny') {
+                badge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30';
+                icon.className = 'w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0 mt-0.5';
+            } else {
+                badge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20';
+                icon.className = 'w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 mt-0.5';
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. OPERACIONES DE EXPEDIENTES ACADÉMICOS (`API/main.py` & `BD/init.sql`)
+        // ---------------------------------------------------------------------
+        async function handleSaveRecord(event) {
+            event.preventDefault();
+
+            // Verificar contenedores requeridos
+            const apiRunning = state.containers.find(c => c.id === 'api-academica').status === 'running';
+            const dbRunning = state.containers.find(c => c.id === 'db-postgres').status === 'running';
+            if (!apiRunning || !dbRunning) {
+                showToast('Error de Infraestructura (503)', 'Asegúrate de que api-academica y db-postgres estén iniciados.', 'error');
+                return;
+            }
+
+            // Evaluar OPA
+            const evaluation = evaluateOPAPolicy('write_record', 'POST');
+            if (!evaluation.allowed) {
+                updateOpaBanner('403 FORBIDDEN (OPA DENY)', evaluation.reason, 'deny');
+                logSiemEvent('CRITICAL', 'opa_client.py', `BLOQUEO OPA 403: ${evaluation.reason}`);
+                showToast('Acceso Denegado por OPA (403)', evaluation.reason, 'error');
+                return;
+            }
+
+            const matricula = document.getElementById('form-matricula').value.trim();
+            const nombre = document.getElementById('form-nombre').value.trim();
+            const materia = document.getElementById('form-materia').value;
+            const calificacion = parseFloat(document.getElementById('form-calificacion').value);
+            const periodo = document.getElementById('form-periodo').value.trim();
+
+            // Generar firma simulada de Vault
+            const hash = await computeSHA256(`${matricula}:${materia}:${calificacion}:${periodo}`);
+            const vaultHash = `vault:v1:${hash.slice(0, 8)}...${hash.slice(-4)}`;
+
+            const existingIndex = state.records.findIndex(r => r.matricula === matricula && r.materia === materia);
+            if (existingIndex >= 0) {
+                state.records[existingIndex] = { ...state.records[existingIndex], nombre, calificacion, periodo, vaultHash };
+            } else {
+                state.records.unshift({
+                    id: Date.now(),
+                    matricula,
+                    nombre,
+                    materia,
+                    calificacion,
+                    periodo,
+                    vaultHash
+                });
+            }
+
+            updateOpaBanner('200 OK (OPA ALLOW)', evaluation.reason, 'allow');
+            logSiemEvent('INFO', 'API/main.py', `Expediente guardado/actualizado: Matrícula ${matricula} (${materia} = ${calificacion}). Firma Vault generada.`);
+            showToast('Registro Guardado y Firmado', `Calificación de ${nombre} almacenada en PostgreSQL con integridad Vault.`, 'success');
+
+            renderRecordsTable();
+            populateCertStudentSelect();
+        }
+
+        function queryRecordsWithOPA() {
+            const evaluation = evaluateOPAPolicy('read_records', 'GET');
+            if (!evaluation.allowed) {
+                updateOpaBanner('403 FORBIDDEN', evaluation.reason, 'deny');
+                logSiemEvent('CRITICAL', 'opa_client.py', evaluation.reason);
+                return;
+            }
+            updateOpaBanner('200 OK (OPA ALLOW)', evaluation.reason, 'allow');
+            logSiemEvent('INFO', 'API/modulo_b.py', `Consulta GET /api/v1/expedientes ejecutada (${state.records.length} registros devueltos).`);
+            renderRecordsTable();
+            showToast('Consulta GET Exitosa', 'Registros sincronizados desde db-postgres.', 'info');
+        }
+
+        function simulateUnauthorizedAttack() {
+            const prevRole = state.currentUser.role;
+            logSiemEvent('CRITICAL', 'SIEM/siem_server.py', `ALERTA DE INTRUSIÓN: Intento de inyección SQL y elevación de privilegios detectado desde sesión ${state.currentUser.id} (rol original: ${prevRole}).`);
+            updateOpaBanner('403 FORBIDDEN (ANOMALÍA DETECTADA)', 'OPA bloqueó mutación no autorizada en /api/v1/expedientes y notificó al SIEM.', 'deny');
+            showToast('Alerta SIEM Disparada', 'Se registró un evento CRITICAL en el monitor SIEM por intento de acceso indebido.', 'error');
+        }
+
+        function editRecordInForm(id) {
+            const rec = state.records.find(r => r.id === id);
+            if (!rec) return;
+            document.getElementById('form-matricula').value = rec.matricula;
+            document.getElementById('form-nombre').value = rec.nombre;
+            document.getElementById('form-materia').value = rec.materia;
+            document.getElementById('form-calificacion').value = rec.calificacion;
+            document.getElementById('form-periodo').value = rec.periodo;
+            showToast('Registro Cargado', `Editando expediente de ${rec.nombre} (${rec.matricula}).`, 'info');
+        }
+
+        function renderRecordsTable() {
+            const search = (document.getElementById('search-records').value || '').toLowerCase();
+            const tbody = document.getElementById('records-table-body');
+            const filtered = state.records.filter(r =>
+                r.matricula.toLowerCase().includes(search) ||
+                r.nombre.toLowerCase().includes(search) ||
+                r.materia.toLowerCase().includes(search)
+            );
+
+            document.getElementById('db-record-count').textContent = `${filtered.length} registros`;
+
+            tbody.innerHTML = filtered.map(rec => {
+                const isApproved = rec.calificacion >= 70;
+                return `
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <td class="py-3 px-4 font-mono text-cyan-300 font-semibold">${rec.matricula}</td>
+                        <td class="py-3 px-4 font-medium text-white">${rec.nombre}</td>
+                        <td class="py-3 px-4 text-slate-300">${rec.materia}</td>
+                        <td class="py-3 px-4 text-center font-mono font-bold ${isApproved ? 'text-emerald-400' : 'text-rose-400'}">
+                            ${rec.calificacion.toFixed(1)}
+                        </td>
+                        <td class="py-3 px-4 font-mono text-[11px] text-slate-400">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-emerald-400">
+                                🔒 ${rec.vaultHash}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-right">
+                            <button onclick="editRecordInForm(${rec.id})" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-cyan-300 border border-slate-700 transition">
+                                Editar
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. CERTIFICADOS NIST & VAULT (`evidencias/CERT-NIST-*.json`)
+        // ---------------------------------------------------------------------
+        function populateCertStudentSelect() {
+            const select = document.getElementById('cert-student-select');
+            select.innerHTML = state.records.map(r =>
+                `<option value="${r.id}">${r.matricula} — ${r.nombre} (${r.materia.split('|')[0].trim()} : ${r.calificacion})</option>`
+            ).join('');
+        }
+
+        async function issueNewNistCertificate() {
+            const vaultRunning = state.containers.find(c => c.id === 'vault-service').status === 'running';
+            if (!vaultRunning) {
+                showToast('Vault No Disponible', 'El contenedor vault-service está detenido. No se puede firmar el certificado.', 'error');
+                return;
+            }
+
+            const evaluation = evaluateOPAPolicy('issue_certificate', 'POST');
+            if (!evaluation.allowed) {
+                logSiemEvent('CRITICAL', 'opa_client.py', `Denegada emisión de certificado NIST: ${evaluation.reason}`);
+                showToast('Permiso Denegado por OPA', evaluation.reason, 'error');
+                return;
+            }
+
+            const recordId = parseInt(document.getElementById('cert-student-select').value);
+            const rec = state.records.find(r => r.id === recordId);
+            if (!rec) return;
+
+            const timestamp = new Date().toISOString();
+            const rawString = `${rec.matricula}|${rec.nombre}|${rec.materia}|${rec.calificacion}|${timestamp}`;
+            const sha256 = await computeSHA256(rawString);
+            const randomHex = sha256.slice(0, 12).toUpperCase();
+            const certId = `CERT-NIST-${randomHex}`;
+
+            const newCert = {
+                cert_id: certId,
+                standard: 'NIST SP 800-53 Rev.5 (AU-2, SC-13)',
+                matricula: rec.matricula,
+                estudiante: rec.nombre,
+                asignatura: rec.materia,
+                calificacion: rec.calificacion,
+                periodo: rec.periodo,
+                timestamp: timestamp,
+                emisor: state.currentUser.id,
+                sha256: sha256,
+                vault_signature: `vault:v1:${sha256}`,
+                verified: true
+            };
+
+            state.certificates.unshift(newCert);
+            state.selectedCertId = certId;
+
+            logSiemEvent('INFO', 'API/vault.py', `Certificado NIST emitido y firmado: ${certId} para matrícula ${rec.matricula}.`);
+            showToast('Certificado NIST Emitido', `Evidencia ${certId}.json firmada con HashiCorp Vault.`, 'success');
+
+            renderCertificatesList();
+            selectCertificate(certId);
+        }
+
+        function renderCertificatesList() {
+            const list = document.getElementById('nist-certificates-list');
+            document.getElementById('cert-count-badge').textContent = `${state.certificates.length} archivos`;
+
+            list.innerHTML = state.certificates.map(cert => {
+                const isSelected = cert.cert_id === state.selectedCertId;
+                return `
+                    <button onclick="selectCertificate('${cert.cert_id}')" class="w-full text-left p-3 rounded-xl border transition flex items-center justify-between ${isSelected ? 'bg-cyan-500/10 border-cyan-500/40 text-white' : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'}">
+                        <div class="min-w-0 pr-2">
+                            <div class="font-mono text-xs font-bold text-cyan-400 truncate">${cert.cert_id}.json</div>
+                            <div class="text-xs text-slate-400 truncate mt-0.5">${cert.estudiante} (${cert.matricula})</div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+                            NIST OK
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectCertificate(certId) {
+            state.selectedCertId = certId;
+            const cert = state.certificates.find(c => c.cert_id === certId);
+            if (!cert) return;
+
+            document.getElementById('viewer-cert-title').textContent = `Evidencia: ${cert.cert_id}.json`;
+            document.getElementById('viewer-cert-subtitle').textContent = `Estándar: ${cert.standard}`;
+            document.getElementById('cert-preview-id').textContent = cert.cert_id;
+            document.getElementById('cert-preview-student').textContent = `${cert.estudiante} (Matrícula: ${cert.matricula})`;
+            document.getElementById('cert-preview-course').textContent = `${cert.asignatura} — Nota: ${cert.calificacion}`;
+            document.getElementById('cert-preview-timestamp').textContent = cert.timestamp;
+            document.getElementById('cert-preview-issuer').textContent = `${cert.emisor} (Vault Transit Engine)`;
+            document.getElementById('cert-preview-hash').textContent = cert.sha256;
+            document.getElementById('cert-preview-signature').textContent = cert.vault_signature;
+            document.getElementById('cert-json-raw').textContent = JSON.stringify(cert, null, 2);
+
+            renderCertificatesList();
+        }
+
+        function verifySelectedCertificate() {
+            const cert = state.certificates.find(c => c.cert_id === state.selectedCertId);
+            if (!cert) return;
+            logSiemEvent('INFO', 'API/vault.py', `Verificación criptográfica exitosa para ${cert.cert_id} (HMAC-SHA256 íntegro).`);
+            showToast('Integridad Verificada (NIST)', `La firma Vault y el hash SHA-256 de ${cert.cert_id} son auténticos.`, 'success');
+        }
+
+        function downloadSelectedCertJSON() {
+            const cert = state.certificates.find(c => c.cert_id === state.selectedCertId);
+            if (!cert) return;
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(cert, null, 2));
+            const a = document.createElement('a');
+            a.setAttribute("href", dataStr);
+            a.setAttribute("download", `${cert.cert_id}.json`);
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            showToast('Evidencia Descargada', `Archivo ${cert.cert_id}.json guardado localmente.`, 'info');
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. ARQUITECTURA DOCKER Y CONSOLA `test_demo.py`
+        // ---------------------------------------------------------------------
+        function renderContainersGrid() {
+            const grid = document.getElementById('containers-grid');
+            grid.innerHTML = state.containers.map(c => {
+                const isRunning = c.status === 'running';
+                return `
+                    <div class="bg-slate-900 rounded-2xl border ${isRunning ? 'border-slate-800' : 'border-rose-900/60'} p-4 flex flex-col justify-between space-y-3">
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full ${isRunning ? 'bg-emerald-400 status-dot-active' : 'bg-rose-500'}"></span>
+                                    <h4 class="font-mono text-sm font-bold text-white">${c.name}</h4>
+                                </div>
+                                <span class="text-[11px] font-mono px-2 py-0.5 rounded ${isRunning ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}">
+                                    ${isRunning ? 'UP (Healthy)' : 'STOPPED'}
+                                </span>
+                            </div>
+                            <p class="text-[11px] font-mono text-cyan-400 mt-1">${c.image}</p>
+                            <p class="text-xs text-slate-400 mt-2 leading-relaxed">${c.desc}</p>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs font-mono">
+                            <span class="text-slate-400">Puerto: <strong class="text-slate-200">${c.port}</strong></span>
+                            <button onclick="toggleContainerState('${c.id}')" class="px-2.5 py-1 rounded-lg ${isRunning ? 'bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300' : 'bg-emerald-600 hover:bg-emerald-500 text-white'} transition">
+                                ${isRunning ? 'Detener' : 'Iniciar'}
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function toggleContainerState(id) {
+            const container = state.containers.find(c => c.id === id);
+            if (!container) return;
+            container.status = container.status === 'running' ? 'stopped' : 'running';
+            renderContainersGrid();
+            logSiemEvent(
+                container.status === 'running' ? 'INFO' : 'WARNING',
+                'docker-daemon',
+                `Contenedor ${container.name} cambió de estado a: ${container.status.toUpperCase()}`
+            );
+            showToast('Estado de Contenedor', `${container.name} ahora está ${container.status.toUpperCase()}.`, container.status === 'running' ? 'success' : 'warning');
+        }
+
+        function restartAllContainers() {
+            state.containers.forEach(c => c.status = 'running');
+            renderContainersGrid();
+            logSiemEvent('INFO', 'docker-compose', 'Reinicio completo del clúster de microservicios (5/5 contenedores saludables).');
+            showToast('Clúster Reiniciado', 'Todos los microservicios están en línea y saludables.', 'success');
+        }
+
+        function clearTerminal() {
+            document.getElementById('test-demo-terminal').innerHTML = `<div class="text-slate-500"># Consola limpia. Lista para ejecutar test_demo.py...</div>`;
+        }
+
+        async function runTestDemoSuite() {
+            const btn = document.getElementById('btn-run-test-demo');
+            const terminal = document.getElementById('test-demo-terminal');
+            btn.disabled = true;
+            btn.classList.add('opacity-60');
+
+            terminal.innerHTML = '';
+            const appendLine = (text, colorClass = 'text-slate-300') => {
+                const div = document.createElement('div');
+                div.className = colorClass;
+                div.textContent = text;
+                terminal.appendChild(div);
+                terminal.scrollTop = terminal.scrollHeight;
+            };
+
+            const steps = [
+                { delay: 200, text: '====================================================================', color: 'text-cyan-400' },
+                { delay: 300, text: '🚀 INICIANDO SUITE DE PRUEBAS ZERO-TRUST: test_demo.py', color: 'text-cyan-400 font-bold' },
+                { delay: 400, text: '====================================================================', color: 'text-cyan-400' },
+                { delay: 500, text: '[1/6] Verificando salud de contenedores Docker y perfil seccomp-academic.json...', color: 'text-slate-300' },
+                { delay: 450, text: '      ✔ api-academica (8000), db-postgres (5432), opa-engine (8181), vault (8200), siem (514) -> OK', color: 'text-emerald-400' },
+                { delay: 500, text: '[2/6] Autenticando usuarios y firmando tokens JWT (security_auth.py)...', color: 'text-slate-300' },
+                { delay: 450, text: '      ✔ Tokens HS256 generados para coord_01, prof_04, alu_2024001 y aud_sec.', color: 'text-emerald-400' },
+                { delay: 550, text: '[3/6] Probando control de acceso OPA (POST /api/v1/expedientes como Estudiante)...', color: 'text-slate-300' },
+                { delay: 500, text: '      🛡️ OPA Policy Decision: ALLOW=False -> HTTP 403 Forbidden (Bloqueo esperado).', color: 'text-amber-400' },
+                { delay: 500, text: '[4/6] Probando mutación autorizada como Coordinador + Cifrado HashiCorp Vault...', color: 'text-slate-300' },
+                { delay: 450, text: '      ✔ OPA Policy Decision: ALLOW=True -> Registro guardado con firma vault:v1:...', color: 'text-emerald-400' },
+                { delay: 550, text: '[5/6] Generando y verificando Evidencia Académica NIST SP 800-53...', color: 'text-slate-300' },
+                { delay: 450, text: '      ✔ Certificado CERT-NIST-F5E92FB5DE7A.json verificado (SHA-256 + HMAC íntegros).', color: 'text-emerald-400' },
+                { delay: 500, text: '[6/6] Auditando correlación de eventos en SIEM Server (siem_server.py)...', color: 'text-slate-300' },
+                { delay: 400, text: '      ✔ Trazas Syslog recibidas y correlacionadas sin pérdida de paquetes.', color: 'text-emerald-400' },
+                { delay: 300, text: '✅ RESULTADO FINAL: 6/6 PRUEBAS SUPERADAS CON ÉXITO.', color: 'text-cyan-300 font-bold mt-2' }
+            ];
+
+            for (const step of steps) {
+                await new Promise(r => setTimeout(r, step.delay));
+                appendLine(step.text, step.color);
+            }
+
+            logSiemEvent('INFO', 'test_demo.py', 'Ejecución completa de suite de integración end-to-end (6/6 pruebas exitosas).');
+            showToast('test_demo.py Finalizado', 'Todas las pruebas de arquitectura, OPA, Vault y SIEM pasaron correctamente.', 'success');
+
+            btn.disabled = false;
+            btn.classList.remove('opacity-60');
+        }
+
+        // ---------------------------------------------------------------------
+        // 8. EXPLORADOR DE CÓDIGO Y EDICIÓN DE POLÍTICAS OPA EN VIVO
+        // ---------------------------------------------------------------------
+        function selectCodeFile(fileKey) {
+            state.activeCodeFile = fileKey;
+            const filenames = {
+                rego: 'opa/policy.rego',
+                sql: 'BD/init.sql',
+                compose: 'docker-compose.yml',
+                fastapi: 'API/main.py & API/vault.py',
+                seccomp: 'security/seccomp-academic.json'
+            };
+
+            document.getElementById('code-editor-filename').textContent = filenames[fileKey];
+            document.getElementById('code-editor-textarea').value = repositoryFiles[fileKey];
+            document.getElementById('btn-apply-rego').style.display = fileKey === 'rego' ? 'inline-block' : 'none';
+
+            document.querySelectorAll('.code-file-btn').forEach(btn => {
+                btn.className = 'code-file-btn w-full text-left px-3 py-2 rounded-xl hover:bg-slate-800 text-slate-300 border border-transparent flex items-center justify-between';
+            });
+            const activeBtn = document.getElementById(`file-btn-${fileKey}`);
+            if (activeBtn) {
+                activeBtn.className = 'code-file-btn w-full text-left px-3 py-2 rounded-xl bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 font-semibold flex items-center justify-between';
+            }
+        }
+
+        function syncRegoFromToggles() {
+            state.opaPermissions.profesorCanWrite = document.getElementById('toggle-prof-write').checked;
+            state.opaPermissions.studentCanWrite = document.getElementById('toggle-student-write').checked;
+            state.opaPermissions.auditorCanIssueCert = document.getElementById('toggle-auditor-cert').checked;
+
+            repositoryFiles.rego = `package academic.authz
+
+# Política Zero-Trust para Expediente Académico Universitario (opa/policy.rego)
+default allow = false
+
+# Regla 1: Lectura de expedientes permitida a roles autenticados
+allow {
+    input.method == "GET"
+    input.path == "/api/v1/expedientes"
+    input.user.role in ["coordinador", "profesor", "estudiante", "auditor"]
+}
+
+# Regla 2: Coordinador tiene control total de escritura
+allow {
+    input.method in ["POST", "PUT", "DELETE"]
+    input.user.role == "coordinador"
+}
+
+# Regla 3: Profesor puede registrar/actualizar notas (Configurable en vivo)
+allow {
+    input.method in ["POST", "PUT"]
+    input.user.role == "profesor"
+    data.config.profesor_can_write == ${state.opaPermissions.profesorCanWrite}
+}
+
+# Regla 4: Estudiante escritura (Zero Trust)
+allow {
+    input.method in ["POST", "PUT"]
+    input.user.role == "estudiante"
+    data.config.student_can_write == ${state.opaPermissions.studentCanWrite}
+}
+
+# Regla 5: Emisión de Certificados NIST firmados con Vault
+allow {
+    input.action == "issue_nist_certificate"
+    input.user.role == "coordinador"
+}
+
+allow {
+    input.action == "issue_nist_certificate"
+    input.user.role == "auditor"
+    data.config.auditor_can_issue_cert == ${state.opaPermissions.auditorCanIssueCert}
+}`;
+
+            if (state.activeCodeFile === 'rego') {
+                document.getElementById('code-editor-textarea').value = repositoryFiles.rego;
+            }
+
+            logSiemEvent('WARNING', 'opa-engine', `Política policy.rego actualizada en caliente: profWrite=${state.opaPermissions.profesorCanWrite}, studentWrite=${state.opaPermissions.studentCanWrite}, auditorCert=${state.opaPermissions.auditorCanIssueCert}`);
+            showToast('Política OPA Actualizada', 'Las nuevas reglas Rego ya están activas en el motor de autorización.', 'success');
+        }
+
+        function applyCustomRego() {
+            repositoryFiles.rego = document.getElementById('code-editor-textarea').value;
+            // Sincronizar interruptores si el usuario editó manualmente el texto
+            state.opaPermissions.profesorCanWrite = repositoryFiles.rego.includes('profesor_can_write == true');
+            state.opaPermissions.studentCanWrite = repositoryFiles.rego.includes('student_can_write == true');
+            state.opaPermissions.auditorCanIssueCert = repositoryFiles.rego.includes('auditor_can_issue_cert == true');
+
+            document.getElementById('toggle-prof-write').checked = state.opaPermissions.profesorCanWrite;
+            document.getElementById('toggle-student-write').checked = state.opaPermissions.studentCanWrite;
+            document.getElementById('toggle-auditor-cert').checked = state.opaPermissions.auditorCanIssueCert;
+
+            logSiemEvent('WARNING', 'opa-engine', 'Recarga manual de opa/policy.rego aplicada por el administrador.');
+            showToast('Rego Compilado y Activo', 'El motor OPA ha cargado la definición actualizada de policy.rego.', 'success');
+        }
+
+        // ---------------------------------------------------------------------
+        // 9. NAVEGACIÓN ENTRE PESTAÑAS E INICIALIZACIÓN
+        // ---------------------------------------------------------------------
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.add('hidden'));
+            document.getElementById(`panel-${tabName}`).classList.remove('hidden');
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('border-cyan-500', 'text-cyan-400', 'bg-slate-800/40');
+                btn.classList.add('border-transparent', 'text-slate-400');
+            });
+
+            const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+            activeBtn.classList.remove('border-transparent', 'text-slate-400');
+            activeBtn.classList.add('border-cyan-500', 'text-cyan-400', 'bg-slate-800/40');
+        }
+
+        window.onload = function () {
+            // Inicializar JWT del usuario por defecto
+            state.currentUser.jwt = generateSimulatedJWT(state.currentUser.id, state.currentUser.role);
+
+            // Renderizar vistas iniciales
+            renderContainersGrid();
+            renderRecordsTable();
+            populateCertStudentSelect();
+            renderCertificatesList();
+            selectCertificate(state.selectedCertId);
+            selectCodeFile('rego');
+
+            // Eventos iniciales en el SIEM
+            logSiemEvent('INFO', 'docker-compose', 'Clúster ExpedienteAcademicoUniversitario iniciado (5 servicios activos).');
+            logSiemEvent('INFO', 'API/vault.py', 'Bóveda HashiCorp Vault desbloqueada. Clave transit/academic-key-v1 cargada.');
+            logSiemEvent('INFO', 'opa-engine', 'Políticas opa/policy.rego cargadas y listas para evaluación Zero-Trust.');
+        };
+    </script>
+</body>
+</html>
